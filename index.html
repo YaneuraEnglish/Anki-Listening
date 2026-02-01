@@ -1,0 +1,1169 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="description" content="Anki-Listening! - Audio learning app with spaced repetition for language learning and memorization">
+    <meta name="keywords" content="spaced repetition, audio learning, language learning, Anki, listening practice">
+    <meta name="author" content="Anki-Listening!">
+    <meta name="theme-color" content="#302b63">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <title>Anki-Listening! - Audio Spaced Repetition Learning</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background: linear-gradient(135deg, #0f0c29 0%, #302b63 50%, #24243e 100%);
+            min-height: 100vh;
+            touch-action: manipulation;
+        }
+        .glass {
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(15px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .speed-btn.active {
+            background: white;
+            color: black;
+            font-weight: bold;
+        }
+        .hidden { display: none; }
+        @keyframes ripple {
+            0% { transform: scale(1); opacity: 0.5; }
+            100% { transform: scale(2); opacity: 0; }
+        }
+        .ripple {
+            position: absolute;
+            border-radius: 50%;
+            background: rgba(255,255,255,0.3);
+            animation: ripple 0.5s ease-out;
+            pointer-events: none;
+        }
+        .overdue {
+            border: 2px solid rgba(239, 68, 68, 0.5);
+            background: rgba(239, 68, 68, 0.1);
+        }
+        .due-soon {
+            border: 2px solid rgba(251, 191, 36, 0.5);
+            background: rgba(251, 191, 36, 0.05);
+        }
+        @keyframes pulse-glow {
+            0%, 100% { box-shadow: 0 0 20px rgba(239, 68, 68, 0.3); }
+            50% { box-shadow: 0 0 40px rgba(239, 68, 68, 0.6); }
+        }
+        .overdue {
+            animation: pulse-glow 2s infinite;
+        }
+        
+        /* Custom slider styles */
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            background: transparent;
+        }
+        
+        input[type="range"]::-webkit-slider-track {
+            height: 4px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 10px;
+        }
+        
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: white;
+            cursor: pointer;
+            margin-top: -6px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+            transition: transform 0.1s;
+        }
+        
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.2);
+        }
+        
+        input[type="range"]::-webkit-slider-thumb:active {
+            transform: scale(1.3);
+        }
+        
+        input[type="range"]::-moz-range-track {
+            height: 4px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 10px;
+        }
+        
+        input[type="range"]::-moz-range-thumb {
+            width: 16px;
+            height: 16px;
+            border: none;
+            border-radius: 50%;
+            background: white;
+            cursor: pointer;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+        }
+    </style>
+</head>
+<body class="text-white flex flex-col items-center p-6">
+
+    <div class="w-full max-w-sm mb-6">
+        <div class="flex justify-between items-center mb-2 px-2">
+            <span class="text-[10px] font-black tracking-widest text-gray-400 uppercase">Today's Progress</span>
+            <span id="stat-count" class="text-[10px] font-black text-gray-400">TODAY: 0 / 0</span>
+        </div>
+        <div class="h-1.5 w-full bg-white/10 rounded-full overflow-hidden">
+            <div id="progress-bar" class="h-full bg-gradient-to-r from-purple-500 via-pink-500 to-orange-500 w-0 transition-all duration-700"></div>
+        </div>
+        
+        <!-- 統計情報 -->
+        <div class="grid grid-cols-3 gap-2 mt-4">
+            <div class="glass rounded-2xl p-3 text-center">
+                <div class="text-[10px] text-gray-500 font-bold uppercase tracking-wider">Total</div>
+                <div id="stat-total" class="text-xl font-black mt-1">0</div>
+            </div>
+            <div class="glass rounded-2xl p-3 text-center">
+                <div class="text-[10px] text-gray-500 font-bold uppercase tracking-wider">Due</div>
+                <div id="stat-due" class="text-xl font-black mt-1 text-red-400">0</div>
+            </div>
+            <div class="glass rounded-2xl p-3 text-center">
+                <div class="text-[10px] text-gray-500 font-bold uppercase tracking-wider">Streak</div>
+                <div id="stat-streak" class="text-xl font-black mt-1 text-green-400">0</div>
+            </div>
+        </div>
+    </div>
+
+    <div id="library-view" class="w-full max-w-sm flex flex-col">
+        <h1 class="text-2xl font-black mb-6 italic tracking-tighter">Anki-Listening!</h1>
+        
+        <!-- Loading Indicator -->
+        <div id="loading-indicator" class="hidden glass p-8 rounded-3xl text-center mb-4">
+            <div class="w-12 h-12 border-4 border-white/20 border-t-white rounded-full animate-spin mx-auto mb-3"></div>
+            <p class="text-sm text-gray-400">Loading...</p>
+        </div>
+        
+        <!-- フィルターボタン -->
+        <div class="flex gap-2 mb-4">
+            <button onclick="setFilter('all')" id="filter-all" class="filter-btn flex-1 glass px-4 py-2 rounded-full text-[10px] font-bold uppercase tracking-wider transition active">All</button>
+            <button onclick="setFilter('due')" id="filter-due" class="filter-btn flex-1 glass px-4 py-2 rounded-full text-[10px] font-bold uppercase tracking-wider transition">Due Today</button>
+            <button onclick="setFilter('new')" id="filter-new" class="filter-btn flex-1 glass px-4 py-2 rounded-full text-[10px] font-bold uppercase tracking-wider transition">New</button>
+        </div>
+        
+        <div id="audio-list" class="space-y-3 mb-8"></div>
+        
+        <div class="flex justify-center mt-4">
+            <input type="file" id="audio-upload" accept="audio/*" class="hidden" />
+            <label for="audio-upload" class="cursor-pointer group flex flex-col items-center">
+                <div class="w-16 h-16 bg-gradient-to-tr from-yellow-400 via-red-500 to-purple-500 rounded-full flex items-center justify-center shadow-lg group-hover:scale-110 transition">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-8 h-8 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+                    </svg>
+                </div>
+                <p class="mt-2 text-[10px] font-bold opacity-60">Add New Audio</p>
+            </label>
+        </div>
+    </div>
+
+    <div id="player-view" class="w-full max-w-sm hidden">
+        <button onclick="showLibrary()" class="mb-4 text-[10px] font-bold text-gray-400 hover:text-white flex items-center">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" /></svg>
+            BACK TO LIST
+        </button>
+
+        <div id="main-card" onclick="rewind(event)" class="glass w-full rounded-[50px] aspect-[4/5] flex flex-col items-center justify-between p-10 shadow-2xl relative cursor-pointer active:scale-[0.98] transition overflow-hidden">
+            
+            <div id="playing-zone" class="flex-1 flex flex-col items-center justify-center w-full pointer-events-none">
+                <div id="album-art" class="w-32 h-32 rounded-3xl overflow-hidden shadow-2xl mb-4 bg-gradient-to-br from-purple-500 to-pink-500 flex items-center justify-center cursor-pointer pointer-events-auto" onclick="event.stopPropagation(); document.getElementById('image-upload').click()">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-16 h-16 text-white/50" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3" />
+                    </svg>
+                    <img id="custom-album-art" class="w-full h-full object-cover hidden">
+                </div>
+                <input type="file" id="image-upload" accept="image/*" class="hidden" />
+                <p class="text-[8px] text-gray-500 mb-2 pointer-events-none">Click image to customize</p>
+                
+                <!-- Play/Pause Button -->
+                <button id="play-pause-btn" onclick="event.stopPropagation(); togglePlayPause()" 
+                        class="pointer-events-auto w-14 h-14 rounded-full bg-white/10 hover:bg-white/20 active:bg-white/30 flex items-center justify-center transition mb-2 border border-white/20">
+                    <svg id="pause-icon" xmlns="http://www.w3.org/2000/svg" class="w-6 h-6 text-white" fill="currentColor" viewBox="0 0 24 24">
+                        <path d="M6 4h4v16H6V4zm8 0h4v16h-4V4z"/>
+                    </svg>
+                    <svg id="play-icon" xmlns="http://www.w3.org/2000/svg" class="w-6 h-6 text-white hidden" fill="currentColor" viewBox="0 0 24 24">
+                        <path d="M8 5v14l11-7z"/>
+                    </svg>
+                </button>
+                
+                <!-- Audio Time Display -->
+                <div class="text-[10px] font-bold text-gray-400 mb-3 pointer-events-none">
+                    <span id="current-time">0:00</span> / <span id="total-time">0:00</span>
+                </div>
+                
+                <h2 id="file-name" class="text-lg font-black mb-1 truncate w-full text-center tracking-tight">Ready</h2>
+                <div class="text-[10px] font-bold text-pink-500 mb-4 tracking-widest uppercase">Tap Card to -5s</div>
+
+                <!-- Speed Slider -->
+                <div class="w-full px-4 py-3 bg-black/20 rounded-3xl border border-white/10 pointer-events-auto" onclick="event.stopPropagation()">
+                    <div class="flex justify-between items-center mb-2">
+                        <span class="text-[9px] font-bold text-gray-400 uppercase tracking-wider">Speed</span>
+                        <span id="speed-display" class="text-sm font-black text-white">1.0x</span>
+                    </div>
+                    <input type="range" id="speed-slider" min="0.25" max="2.0" step="0.05" value="1.0" 
+                           class="w-full h-2 bg-white/10 rounded-full appearance-none cursor-pointer"
+                           oninput="setSpeedFromSlider(this.value)"
+                           style="accent-color: #ec4899;">
+                    <div class="flex justify-between mt-1 text-[8px] text-gray-500 font-bold">
+                        <span>0.25x</span>
+                        <span>0.5x</span>
+                        <span>1.0x</span>
+                        <span>1.5x</span>
+                        <span>2.0x</span>
+                    </div>
+                </div>
+
+                <div class="flex items-end gap-1 h-6 mt-4">
+                    <div class="w-1 bg-white/40 h-3 rounded-full animate-bounce"></div>
+                    <div class="w-1 bg-white/60 h-6 rounded-full animate-bounce" style="animation-delay: 0.1s"></div>
+                    <div class="w-1 bg-white h-4 rounded-full animate-bounce" style="animation-delay: 0.2s"></div>
+                    <div class="w-1 bg-white/60 h-8 rounded-full animate-bounce" style="animation-delay: 0.3s"></div>
+                </div>
+            </div>
+
+            <audio id="audio-player" loop></audio>
+        </div>
+
+        <div id="action-buttons" class="w-full mt-8 grid grid-cols-3 gap-3 transition-all">
+            <button onclick="handleAnki('again')" class="flex flex-col items-center py-4 rounded-3xl glass border-red-500/20 active:bg-red-500/20 transition">
+                <span class="text-[10px] font-black text-red-400">AGAIN</span>
+                <span class="text-xl my-1">😫</span>
+                <span id="next-again" class="text-[8px] font-bold opacity-50 uppercase">Next: 10m</span>
+                <span class="text-[7px] text-gray-600 mt-1">Press 1</span>
+            </button>
+            <button onclick="handleAnki('good')" class="flex flex-col items-center py-4 rounded-3xl glass border-blue-500/20 active:bg-blue-500/20 transition">
+                <span class="text-[10px] font-black text-blue-400">GOOD</span>
+                <span class="text-xl my-1">🤔</span>
+                <span id="next-good" class="text-[8px] font-bold opacity-50 uppercase">Next: 1d</span>
+                <span class="text-[7px] text-gray-600 mt-1">Press 2</span>
+            </button>
+            <button onclick="handleAnki('easy')" class="flex flex-col items-center py-4 rounded-3xl glass border-green-500/20 active:bg-green-500/20 transition">
+                <span class="text-[10px] font-black text-green-400">EASY</span>
+                <span class="text-xl my-1">😎</span>
+                <span id="next-easy" class="text-[8px] font-bold opacity-50 uppercase">Next: 4d</span>
+                <span class="text-[7px] text-gray-600 mt-1">Press 3</span>
+            </button>
+        </div>
+        
+        <!-- Keyboard Shortcuts Help -->
+        <div class="mt-4 glass p-3 rounded-2xl">
+            <p class="text-[9px] text-gray-500 font-bold uppercase text-center mb-2">Keyboard Shortcuts</p>
+            <div class="grid grid-cols-2 gap-x-4 gap-y-1 text-[8px] text-gray-400">
+                <div><span class="font-bold text-white">Space/K</span> - Play/Pause</div>
+                <div><span class="font-bold text-white">←/→</span> - -5s/+5s</div>
+                <div><span class="font-bold text-white">1/2/3</span> - Again/Good/Easy</div>
+            </div>
+        </div>
+    </div>
+
+    <button onclick="resetData()" class="mt-12 text-[10px] text-white/20 hover:text-white transition uppercase tracking-widest underline">Reset Everything</button>
+
+    <!-- Export/Import Buttons -->
+    <div class="mt-4 flex gap-4">
+        <button onclick="exportData()" class="text-[10px] text-blue-400 hover:text-blue-300 transition uppercase tracking-widest underline">
+            📥 Export Data
+        </button>
+        <button onclick="document.getElementById('import-file').click()" class="text-[10px] text-green-400 hover:text-green-300 transition uppercase tracking-widest underline">
+            📤 Import Data
+        </button>
+        <input type="file" id="import-file" accept=".json" class="hidden" />
+    </div>
+
+    <!-- Footer -->
+    <footer class="mt-8 mb-4 text-center max-w-sm">
+        <p class="text-[9px] text-gray-600 mb-2">
+            Anki-Listening! v1.0 | All data stored locally in your browser
+        </p>
+        <p class="text-[8px] text-gray-700">
+            By using this app, you agree that all audio files are for personal educational use only. 
+            This app does not collect or transmit any data. Recommended browsers: Chrome, Edge, Safari, Firefox (latest versions).
+        </p>
+    </footer>
+
+    <script>
+        const audioPlayer = document.getElementById('audio-player');
+        const progressBar = document.getElementById('progress-bar');
+        const statCount = document.getElementById('stat-count');
+        
+        let library = [];
+        let currentFilter = 'all';
+        let currentIndex = null;
+        let db = null;
+        let todayReviewed = 0;
+
+        // IndexedDB初期化
+        function initDB() {
+            return new Promise((resolve, reject) => {
+                const request = indexedDB.open('AnkiListeningDB', 2);
+                
+                request.onerror = () => {
+                    console.error('IndexedDB error:', request.error);
+                    alert('データベースの初期化に失敗しました。ブラウザのプライベートモードを無効にしてください。');
+                    reject(request.error);
+                };
+                
+                request.onsuccess = () => {
+                    db = request.result;
+                    resolve(db);
+                };
+                
+                request.onupgradeneeded = (event) => {
+                    const db = event.target.result;
+                    
+                    if (!db.objectStoreNames.contains('audioFiles')) {
+                        db.createObjectStore('audioFiles', { keyPath: 'id', autoIncrement: true });
+                    }
+                    
+                    if (!db.objectStoreNames.contains('metadata')) {
+                        const store = db.createObjectStore('metadata', { keyPath: 'id', autoIncrement: true });
+                        store.createIndex('nextReview', 'nextReview', { unique: false });
+                    }
+                };
+            });
+        }
+
+        // 音声ファイルを保存
+        async function saveAudioFile(file) {
+            showLoading(true);
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                
+                reader.onerror = () => {
+                    showLoading(false);
+                    alert('ファイルの読み込みに失敗しました。');
+                    reject(reader.error);
+                };
+                
+                reader.onload = async (e) => {
+                    try {
+                        const transaction = db.transaction(['audioFiles', 'metadata'], 'readwrite');
+                        
+                        transaction.onerror = () => {
+                            showLoading(false);
+                            alert('データベースへの保存に失敗しました。');
+                            reject(transaction.error);
+                        };
+                        
+                        // 音声データ保存
+                        const audioStore = transaction.objectStore('audioFiles');
+                        const audioRequest = audioStore.add({
+                            data: e.target.result,
+                            type: file.type
+                        });
+                        
+                        audioRequest.onsuccess = () => {
+                            const audioId = audioRequest.result;
+                            
+                            // メタデータ保存
+                            const metaStore = transaction.objectStore('metadata');
+                            const now = new Date();
+                            const metadata = {
+                                audioId: audioId,
+                                name: file.name,
+                                interval: 1,
+                                easeFactor: 2.5,
+                                reviewCount: 0,
+                                nextReview: now.toISOString(),
+                                lastReview: null,
+                                createdAt: now.toISOString()
+                            };
+                            
+                            metaStore.add(metadata);
+                        };
+                        
+                        transaction.oncomplete = () => {
+                            showLoading(false);
+                            resolve();
+                        };
+                    } catch (error) {
+                        showLoading(false);
+                        alert('予期しないエラーが発生しました。');
+                        reject(error);
+                    }
+                };
+                reader.readAsArrayBuffer(file);
+            });
+        }
+
+        // ライブラリ読み込み
+        async function loadLibrary() {
+            return new Promise((resolve, reject) => {
+                try {
+                    const transaction = db.transaction(['metadata'], 'readonly');
+                    const store = transaction.objectStore('metadata');
+                    const request = store.getAll();
+                    
+                    request.onsuccess = () => {
+                        library = request.result;
+                        resolve(library);
+                    };
+                    request.onerror = () => {
+                        console.error('Library load error:', request.error);
+                        reject(request.error);
+                    };
+                } catch (error) {
+                    console.error('Unexpected error loading library:', error);
+                    reject(error);
+                }
+            });
+        }
+
+        // 音声データ取得
+        async function getAudioData(audioId) {
+            return new Promise((resolve, reject) => {
+                try {
+                    const transaction = db.transaction(['audioFiles'], 'readonly');
+                    const store = transaction.objectStore('audioFiles');
+                    const request = store.get(audioId);
+                    
+                    request.onsuccess = () => {
+                        const result = request.result;
+                        if (!result) {
+                            reject(new Error('Audio file not found'));
+                            return;
+                        }
+                        const blob = new Blob([result.data], { type: result.type });
+                        const url = URL.createObjectURL(blob);
+                        // 古いURLを解放（メモリリーク防止）
+                        if (audioPlayer.src && audioPlayer.src.startsWith('blob:')) {
+                            URL.revokeObjectURL(audioPlayer.src);
+                        }
+                        resolve(url);
+                    };
+                    request.onerror = () => {
+                        console.error('Audio fetch error:', request.error);
+                        reject(request.error);
+                    };
+                } catch (error) {
+                    console.error('Unexpected error fetching audio:', error);
+                    reject(error);
+                }
+            });
+        }
+
+        // メタデータ更新
+        async function updateMetadata(item) {
+            return new Promise((resolve, reject) => {
+                try {
+                    const transaction = db.transaction(['metadata'], 'readwrite');
+                    const store = transaction.objectStore('metadata');
+                    const request = store.put(item);
+                    
+                    request.onsuccess = () => resolve();
+                    request.onerror = () => {
+                        console.error('Metadata update error:', request.error);
+                        reject(request.error);
+                    };
+                } catch (error) {
+                    console.error('Unexpected error updating metadata:', error);
+                    reject(error);
+                }
+            });
+        }
+        
+        // ローディング表示
+        function showLoading(show) {
+            const indicator = document.getElementById('loading-indicator');
+            if (show) {
+                indicator.classList.remove('hidden');
+            } else {
+                indicator.classList.add('hidden');
+            }
+        }
+
+        // 今日の日付を取得（時刻なし）
+        function getToday() {
+            const now = new Date();
+            now.setHours(0, 0, 0, 0);
+            return now;
+        }
+
+        // 復習期限チェック（分単位にも対応）
+        function isDue(item) {
+            const now = new Date();
+            const reviewDate = new Date(item.nextReview);
+            return reviewDate <= now;
+        }
+
+        // もうすぐ期限（1時間以内）
+        function isDueSoon(item) {
+            const now = new Date();
+            const oneHourLater = new Date(now.getTime() + 60 * 60 * 1000);
+            const reviewDate = new Date(item.nextReview);
+            return reviewDate > now && reviewDate <= oneHourLater;
+        }
+
+        // 日付フォーマット（分・時間単位にも対応）
+        function formatDate(dateStr) {
+            const date = new Date(dateStr);
+            const now = new Date();
+            const diffMs = date - now;
+            const diffMinutes = Math.floor(diffMs / (1000 * 60));
+            const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
+            const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+            
+            if (diffMs < 0) {
+                // 遅延
+                const absDiffMinutes = Math.abs(diffMinutes);
+                const absDiffHours = Math.abs(diffHours);
+                const absDiffDays = Math.abs(diffDays);
+                
+                if (absDiffMinutes < 60) return `${absDiffMinutes}分遅延`;
+                if (absDiffHours < 24) return `${absDiffHours}時間遅延`;
+                return `${absDiffDays}日遅延`;
+            }
+            
+            if (diffMinutes < 60) return `${diffMinutes}分後`;
+            if (diffHours < 24) return `${diffHours}時間後`;
+            if (diffDays === 0) return '今日';
+            if (diffDays === 1) return '明日';
+            return `${diffDays}日後`;
+        }
+
+        // Anki準拠の間隔計算
+        function calculateNextInterval(item, quality) {
+            let newInterval = item.interval;
+            let newEase = item.easeFactor;
+            let intervalInMinutes = 0;
+            
+            if (quality === 'again') {
+                // Again: 10分後（学習中カードのリセット）
+                intervalInMinutes = 10;
+                newEase = Math.max(1.3, item.easeFactor - 0.2);
+            } else if (quality === 'good') {
+                // Good: Ankiの標準間隔
+                if (item.reviewCount === 0) {
+                    // 新規カード: 1日
+                    newInterval = 1;
+                } else if (item.interval < 1) {
+                    // 学習中カード（分単位）→ 1日に昇格
+                    newInterval = 1;
+                } else if (item.interval === 1) {
+                    // 1日 → 2.5日 (Ankiデフォルトease 250%)
+                    newInterval = Math.round(item.interval * item.easeFactor);
+                } else {
+                    // 通常の復習: interval * ease factor
+                    newInterval = Math.round(item.interval * item.easeFactor);
+                }
+            } else if (quality === 'easy') {
+                // Easy: より長い間隔
+                if (item.reviewCount === 0) {
+                    // 新規カード: 4日
+                    newInterval = 4;
+                } else if (item.interval < 1) {
+                    // 学習中カード → 4日
+                    newInterval = 4;
+                } else {
+                    // 通常: interval * ease * easy bonus (1.3)
+                    newInterval = Math.round(item.interval * item.easeFactor * 1.3);
+                }
+                newEase = item.easeFactor + 0.15;
+            }
+            
+            // intervalInMinutesが設定されている場合はそれを返す（Again用）
+            if (intervalInMinutes > 0) {
+                return { interval: intervalInMinutes / (24 * 60), easeFactor: newEase, isMinutes: true };
+            }
+            
+            return { interval: newInterval, easeFactor: newEase, isMinutes: false };
+        }
+
+        // 間隔を表示用テキストに変換
+        function formatInterval(interval, isMinutes = false) {
+            if (isMinutes) {
+                const minutes = Math.round(interval * 24 * 60);
+                if (minutes < 60) return `${minutes}m`;
+                const hours = Math.round(minutes / 60);
+                return `${hours}h`;
+            }
+            
+            if (interval < 1) {
+                const minutes = Math.round(interval * 24 * 60);
+                if (minutes < 60) return `${minutes}m`;
+                const hours = Math.round(minutes / 60);
+                return `${hours}h`;
+            }
+            
+            const days = Math.round(interval);
+            if (days < 30) return `${days}d`;
+            
+            const months = Math.round(days / 30);
+            if (months < 12) return `${months}mo`;
+            
+            const years = (days / 365).toFixed(1);
+            return `${years}y`;
+        }
+
+        // スピード調整関数
+        function setSpeedFromSlider(value) {
+            const speed = parseFloat(value);
+            audioPlayer.playbackRate = speed;
+            document.getElementById('speed-display').textContent = `${speed.toFixed(2)}x`;
+        }
+
+        function setSpeed(rate) {
+            audioPlayer.playbackRate = rate;
+            document.getElementById('speed-slider').value = rate;
+            document.getElementById('speed-display').textContent = `${rate.toFixed(2)}x`;
+        }
+
+        // 再生/一時停止
+        function togglePlayPause() {
+            if (audioPlayer.paused) {
+                audioPlayer.play();
+                updatePlayPauseButton(true);
+            } else {
+                audioPlayer.pause();
+                updatePlayPauseButton(false);
+            }
+        }
+
+        function updatePlayPauseButton(isPlaying) {
+            const pauseIcon = document.getElementById('pause-icon');
+            const playIcon = document.getElementById('play-icon');
+            
+            if (isPlaying) {
+                pauseIcon.classList.remove('hidden');
+                playIcon.classList.add('hidden');
+            } else {
+                pauseIcon.classList.add('hidden');
+                playIcon.classList.remove('hidden');
+            }
+        }
+
+        // 音声プレイヤーのイベントリスナー
+        audioPlayer.addEventListener('play', () => updatePlayPauseButton(true));
+        audioPlayer.addEventListener('pause', () => updatePlayPauseButton(false));
+        
+        // 時間表示更新
+        audioPlayer.addEventListener('timeupdate', () => {
+            document.getElementById('current-time').textContent = formatTime(audioPlayer.currentTime);
+        });
+        
+        audioPlayer.addEventListener('loadedmetadata', () => {
+            document.getElementById('total-time').textContent = formatTime(audioPlayer.duration);
+        });
+        
+        // エラーハンドリング
+        audioPlayer.addEventListener('error', (e) => {
+            console.error('Audio playback error:', e);
+            alert('音声ファイルの再生に失敗しました。');
+        });
+        
+        // 時間フォーマット
+        function formatTime(seconds) {
+            if (isNaN(seconds) || !isFinite(seconds)) return '0:00';
+            const mins = Math.floor(seconds / 60);
+            const secs = Math.floor(seconds % 60);
+            return `${mins}:${secs.toString().padStart(2, '0')}`;
+        }
+        
+        // キーボードショートカット
+        document.addEventListener('keydown', (e) => {
+            // プレイヤー画面でのみ有効
+            if (document.getElementById('player-view').classList.contains('hidden')) return;
+            
+            // 入力フィールドにフォーカスがある場合は無効
+            if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+            
+            switch(e.key) {
+                case ' ':
+                case 'k':
+                    e.preventDefault();
+                    togglePlayPause();
+                    break;
+                case 'ArrowLeft':
+                    e.preventDefault();
+                    audioPlayer.currentTime = Math.max(0, audioPlayer.currentTime - 5);
+                    break;
+                case 'ArrowRight':
+                    e.preventDefault();
+                    audioPlayer.currentTime = Math.min(audioPlayer.duration, audioPlayer.currentTime + 5);
+                    break;
+                case '1':
+                    e.preventDefault();
+                    handleAnki('again');
+                    break;
+                case '2':
+                    e.preventDefault();
+                    handleAnki('good');
+                    break;
+                case '3':
+                    e.preventDefault();
+                    handleAnki('easy');
+                    break;
+            }
+        });
+
+        // UI更新
+        async function updateUI() {
+            const dueItems = library.filter(isDue);
+            const totalDue = dueItems.length;
+            
+            // 今日の復習数を取得
+            const today = getToday().toDateString();
+            const savedDate = localStorage.getItem('ankiListening_todayDate');
+            const savedCount = parseInt(localStorage.getItem('ankiListening_todayCount')) || 0;
+            
+            // 日付が変わっていたらリセット
+            if (savedDate !== today) {
+                todayReviewed = 0;
+                localStorage.setItem('ankiListening_todayDate', today);
+                localStorage.setItem('ankiListening_todayCount', '0');
+            } else {
+                todayReviewed = savedCount;
+            }
+            
+            const percent = totalDue > 0 ? Math.min((todayReviewed / totalDue) * 100, 100) : (todayReviewed > 0 ? 100 : 0);
+            
+            progressBar.style.width = `${percent}%`;
+            statCount.textContent = `TODAY: ${todayReviewed} / ${totalDue}`;
+            
+            document.getElementById('stat-total').textContent = library.length;
+            document.getElementById('stat-due').textContent = totalDue;
+            
+            // 連続日数計算
+            updateStreak();
+            
+            if (currentIndex !== null) {
+                const item = library[currentIndex];
+                const againCalc = calculateNextInterval(item, 'again');
+                const goodCalc = calculateNextInterval(item, 'good');
+                const easyCalc = calculateNextInterval(item, 'easy');
+                
+                document.getElementById('next-again').textContent = `Next: ${formatInterval(againCalc.interval, againCalc.isMinutes)}`;
+                document.getElementById('next-good').textContent = `Next: ${formatInterval(goodCalc.interval, goodCalc.isMinutes)}`;
+                document.getElementById('next-easy').textContent = `Next: ${formatInterval(easyCalc.interval, easyCalc.isMinutes)}`;
+            }
+            
+            await renderLibrary();
+        }
+
+        // 連続日数の更新
+        function updateStreak() {
+            const today = getToday().toDateString();
+            const lastReviewDate = localStorage.getItem('ankiListening_lastReviewDate');
+            let streak = parseInt(localStorage.getItem('ankiListening_streak')) || 0;
+            
+            if (!lastReviewDate) {
+                // 初回
+                document.getElementById('stat-streak').textContent = streak;
+                return;
+            }
+            
+            const last = new Date(lastReviewDate);
+            const yesterday = new Date(getToday());
+            yesterday.setDate(yesterday.getDate() - 1);
+            
+            if (last.toDateString() === today) {
+                // 今日既に復習済み - streakそのまま
+            } else if (last.toDateString() === yesterday.toDateString()) {
+                // 昨日復習していた - streakそのまま（次の復習で+1される）
+            } else {
+                // 途切れた
+                streak = 0;
+                localStorage.setItem('ankiListening_streak', '0');
+            }
+            
+            document.getElementById('stat-streak').textContent = streak;
+        }
+
+        // フィルター設定
+        function setFilter(filter) {
+            currentFilter = filter;
+            document.querySelectorAll('.filter-btn').forEach(btn => {
+                btn.classList.remove('active', 'bg-white/20');
+            });
+            document.getElementById(`filter-${filter}`).classList.add('active', 'bg-white/20');
+            renderLibrary();
+        }
+
+        // ライブラリ描画
+        async function renderLibrary() {
+            const listContainer = document.getElementById('audio-list');
+            listContainer.innerHTML = '';
+            
+            let filteredLibrary = library;
+            if (currentFilter === 'due') {
+                filteredLibrary = library.filter(isDue);
+            } else if (currentFilter === 'new') {
+                filteredLibrary = library.filter(item => item.reviewCount === 0);
+            }
+            
+            // 復習期限順にソート
+            filteredLibrary.sort((a, b) => new Date(a.nextReview) - new Date(b.nextReview));
+            
+            for (const item of filteredLibrary) {
+                const index = library.findIndex(i => i.id === item.id);
+                const div = document.createElement('div');
+                
+                let statusClass = '';
+                if (isDue(item)) statusClass = 'overdue';
+                else if (isDueSoon(item)) statusClass = 'due-soon';
+                
+                div.className = `glass p-4 rounded-[25px] flex items-center justify-between cursor-pointer hover:bg-white/10 transition active:scale-95 ${statusClass}`;
+                div.onclick = () => openPlayer(index);
+                
+                const nextReviewText = formatDate(item.nextReview);
+                const reviewBadge = item.reviewCount === 0 ? 
+                    '<span class="text-[8px] bg-green-500/30 text-green-300 px-2 py-0.5 rounded-full font-bold uppercase">New</span>' :
+                    `<span class="text-[8px] text-gray-500 uppercase">${item.reviewCount} reviews</span>`;
+                
+                div.innerHTML = `
+                    <div class="flex items-center gap-3 flex-1 min-w-0">
+                        <div class="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center font-black text-xs flex-shrink-0">${index + 1}</div>
+                        <div class="overflow-hidden flex-1">
+                            <h3 class="font-bold text-sm truncate">${item.name}</h3>
+                            <div class="flex gap-2 items-center mt-1">
+                                ${reviewBadge}
+                                <span class="text-[9px] ${isDue(item) ? 'text-red-400 font-bold' : 'text-gray-500'} uppercase tracking-tighter">
+                                    ${nextReviewText}
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="text-xs opacity-30 flex-shrink-0">➔</div>
+                `;
+                listContainer.appendChild(div);
+            }
+            
+            if (filteredLibrary.length === 0) {
+                listContainer.innerHTML = `
+                    <div class="glass p-8 rounded-3xl text-center">
+                        <div class="text-4xl mb-4">🎉</div>
+                        <p class="text-sm text-gray-400">
+                            ${currentFilter === 'due' ? '復習する音源はありません！' : 
+                              currentFilter === 'new' ? '新しい音源はありません' : 
+                              '音源を追加してください'}
+                        </p>
+                    </div>
+                `;
+            }
+        }
+
+        // 音源追加
+        document.getElementById('audio-upload').addEventListener('change', async (e) => {
+            const file = e.target.files[0];
+            if (file) {
+                await saveAudioFile(file);
+                await loadLibrary();
+                updateUI();
+                openPlayer(library.length - 1);
+            }
+        });
+
+        // カスタムアルバムアート
+        document.getElementById('image-upload').addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = (event) => {
+                    const imgUrl = event.target.result;
+                    localStorage.setItem('ankiListening_customAlbumArt', imgUrl);
+                    applyCustomAlbumArt(imgUrl);
+                };
+                reader.readAsDataURL(file);
+            }
+        });
+
+        function applyCustomAlbumArt(imgUrl) {
+            const albumArt = document.getElementById('album-art');
+            const customImg = document.getElementById('custom-album-art');
+            const svg = albumArt.querySelector('svg');
+            
+            if (imgUrl) {
+                customImg.src = imgUrl;
+                customImg.classList.remove('hidden');
+                if (svg) svg.classList.add('hidden');
+            } else {
+                customImg.classList.add('hidden');
+                if (svg) svg.classList.remove('hidden');
+            }
+        }
+
+        async function openPlayer(index) {
+            currentIndex = index;
+            const item = library[index];
+            const audioUrl = await getAudioData(item.audioId);
+            audioPlayer.src = audioUrl;
+            document.getElementById('file-name').textContent = item.name;
+            document.getElementById('library-view').classList.add('hidden');
+            document.getElementById('player-view').classList.remove('hidden');
+            updateUI();
+            audioPlayer.play();
+            updatePlayPauseButton(true);
+        }
+
+        function showLibrary() {
+            audioPlayer.pause();
+            document.getElementById('player-view').classList.add('hidden');
+            document.getElementById('library-view').classList.remove('hidden');
+        }
+
+        function rewind(e) {
+            audioPlayer.currentTime = Math.max(0, audioPlayer.currentTime - 5);
+            const ripple = document.createElement('div');
+            ripple.className = 'ripple';
+            const size = 100;
+            ripple.style.width = ripple.style.height = `${size}px`;
+            ripple.style.left = `${e.offsetX - size/2}px`;
+            ripple.style.top = `${e.offsetY - size/2}px`;
+            e.currentTarget.appendChild(ripple);
+            setTimeout(() => ripple.remove(), 500);
+        }
+
+        async function handleAnki(quality) {
+            let item = library[currentIndex];
+            const { interval, easeFactor, isMinutes } = calculateNextInterval(item, quality);
+            
+            const now = new Date();
+            const nextReview = new Date(now);
+            
+            if (isMinutes) {
+                // 分単位の間隔（Again用）
+                nextReview.setMinutes(nextReview.getMinutes() + Math.round(interval * 24 * 60));
+            } else {
+                // 日単位の間隔
+                nextReview.setDate(nextReview.getDate() + Math.round(interval));
+            }
+            
+            item.interval = interval;
+            item.easeFactor = easeFactor;
+            item.reviewCount++;
+            item.lastReview = now.toISOString();
+            item.nextReview = nextReview.toISOString();
+            
+            await updateMetadata(item);
+            await loadLibrary();
+            
+            // 今日の復習カウント更新
+            const today = getToday().toDateString();
+            const lastReviewDate = localStorage.getItem('ankiListening_lastReviewDate');
+            
+            // 連続日数更新
+            let streak = parseInt(localStorage.getItem('ankiListening_streak')) || 0;
+            
+            if (!lastReviewDate || lastReviewDate !== today) {
+                // 今日初めての復習 or 新しい日
+                const yesterday = new Date(getToday());
+                yesterday.setDate(yesterday.getDate() - 1);
+                
+                if (lastReviewDate && lastReviewDate === yesterday.toDateString()) {
+                    // 昨日復習していた → streak継続
+                    streak++;
+                } else if (!lastReviewDate) {
+                    // 初回
+                    streak = 1;
+                } else {
+                    // 途切れた
+                    streak = 1;
+                }
+                
+                localStorage.setItem('ankiListening_streak', streak.toString());
+                localStorage.setItem('ankiListening_lastReviewDate', today);
+            }
+            
+            // 今日の復習数をカウント
+            todayReviewed++;
+            localStorage.setItem('ankiListening_todayCount', todayReviewed.toString());
+            
+            // 今日の復習完了チェック
+            const dueItems = library.filter(isDue);
+            if (dueItems.length === 0) {
+                confetti({ particleCount: 150, spread: 70, origin: { y: 0.6 } });
+            }
+            
+            const card = document.getElementById('main-card');
+            card.animate([
+                { transform: 'scale(1)', opacity: 1 }, 
+                { transform: 'scale(0.9) translateY(-20px)', opacity: 0 }
+            ], { duration: 300 });
+            
+            setTimeout(showLibrary, 300);
+        }
+
+        async function resetData() {
+            if(confirm('全てのデータを消去しますか？')) {
+                const transaction = db.transaction(['audioFiles', 'metadata'], 'readwrite');
+                transaction.objectStore('audioFiles').clear();
+                transaction.objectStore('metadata').clear();
+                localStorage.clear();
+                location.reload();
+            }
+        }
+
+        // データエクスポート
+        async function exportData() {
+            try {
+                showLoading(true);
+                
+                // メタデータ取得
+                const metadata = await loadLibrary();
+                
+                // 音声ファイル取得
+                const audioFiles = await new Promise((resolve, reject) => {
+                    const transaction = db.transaction(['audioFiles'], 'readonly');
+                    const store = transaction.objectStore('audioFiles');
+                    const request = store.getAll();
+                    request.onsuccess = () => resolve(request.result);
+                    request.onerror = () => reject(request.error);
+                });
+                
+                // LocalStorageのデータ
+                const settings = {
+                    streak: localStorage.getItem('ankiListening_streak'),
+                    lastReviewDate: localStorage.getItem('ankiListening_lastReviewDate'),
+                    todayCount: localStorage.getItem('ankiListening_todayCount'),
+                    todayDate: localStorage.getItem('ankiListening_todayDate'),
+                    customAlbumArt: localStorage.getItem('ankiListening_customAlbumArt')
+                };
+                
+                const exportData = {
+                    version: '1.0',
+                    exportDate: new Date().toISOString(),
+                    metadata: metadata,
+                    audioFiles: audioFiles.map(f => ({
+                        id: f.id,
+                        data: Array.from(new Uint8Array(f.data)),
+                        type: f.type
+                    })),
+                    settings: settings
+                };
+                
+                const blob = new Blob([JSON.stringify(exportData)], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `anki-listening_backup_${new Date().toISOString().split('T')[0]}.json`;
+                a.click();
+                URL.revokeObjectURL(url);
+                
+                showLoading(false);
+                alert('データをエクスポートしました！');
+            } catch (error) {
+                showLoading(false);
+                console.error('Export error:', error);
+                alert('エクスポートに失敗しました。');
+            }
+        }
+
+        // データインポート
+        document.getElementById('import-file').addEventListener('change', async (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            
+            if (!confirm('現在のデータを上書きしてインポートしますか？')) {
+                e.target.value = '';
+                return;
+            }
+            
+            try {
+                showLoading(true);
+                
+                const text = await file.text();
+                const importData = JSON.parse(text);
+                
+                if (importData.version !== '1.0') {
+                    throw new Error('Unsupported data version');
+                }
+                
+                // データベースクリア
+                const clearTx = db.transaction(['audioFiles', 'metadata'], 'readwrite');
+                await new Promise((resolve, reject) => {
+                    clearTx.objectStore('audioFiles').clear();
+                    clearTx.objectStore('metadata').clear();
+                    clearTx.oncomplete = resolve;
+                    clearTx.onerror = () => reject(clearTx.error);
+                });
+                
+                // 音声ファイル復元
+                const audioTx = db.transaction(['audioFiles'], 'readwrite');
+                const audioStore = audioTx.objectStore('audioFiles');
+                
+                for (const audioFile of importData.audioFiles) {
+                    const uint8Array = new Uint8Array(audioFile.data);
+                    audioStore.add({
+                        id: audioFile.id,
+                        data: uint8Array.buffer,
+                        type: audioFile.type
+                    });
+                }
+                
+                await new Promise((resolve, reject) => {
+                    audioTx.oncomplete = resolve;
+                    audioTx.onerror = () => reject(audioTx.error);
+                });
+                
+                // メタデータ復元
+                const metaTx = db.transaction(['metadata'], 'readwrite');
+                const metaStore = metaTx.objectStore('metadata');
+                
+                for (const meta of importData.metadata) {
+                    metaStore.add(meta);
+                }
+                
+                await new Promise((resolve, reject) => {
+                    metaTx.oncomplete = resolve;
+                    metaTx.onerror = () => reject(metaTx.error);
+                });
+                
+                // LocalStorage復元
+                if (importData.settings) {
+                    Object.keys(importData.settings).forEach(key => {
+                        if (importData.settings[key]) {
+                            localStorage.setItem(`ankiListening_${key}`, importData.settings[key]);
+                        }
+                    });
+                }
+                
+                showLoading(false);
+                alert('データをインポートしました！ページをリロードします。');
+                location.reload();
+            } catch (error) {
+                showLoading(false);
+                console.error('Import error:', error);
+                alert('インポートに失敗しました。ファイルが正しいか確認してください。');
+            }
+            
+            e.target.value = '';
+        });
+
+        // 初期化
+        (async function init() {
+            try {
+                showLoading(true);
+                await initDB();
+                await loadLibrary();
+                
+                // カスタムアルバムアート読み込み
+                const customAlbumArt = localStorage.getItem('ankiListening_customAlbumArt');
+                if (customAlbumArt) {
+                    applyCustomAlbumArt(customAlbumArt);
+                }
+                
+                showLoading(false);
+                
+                updateUI();
+                
+                // デフォルトで期限切れ音源を表示
+                if (library.filter(isDue).length > 0) {
+                    setFilter('due');
+                }
+            } catch (error) {
+                showLoading(false);
+                console.error('Initialization error:', error);
+                alert('アプリの初期化に失敗しました。ページをリロードしてください。');
+            }
+        })();
+    </script>
+</body>
+</html>
